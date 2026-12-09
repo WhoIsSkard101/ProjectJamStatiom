@@ -1,0 +1,11 @@
+{
+  "name": "pocket-jam-station",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A sample-pad jamming station for an Android phone (web prototype / PWA).",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

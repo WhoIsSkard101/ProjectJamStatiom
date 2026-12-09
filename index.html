@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0b0b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="description" content="Pocket Jam Station — a sample-pad jamming station for your phone." />
+    <title>Pocket Jam Station</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="preload" href="fonts/orbitron-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body data-theme="black76">
+    <div id="app">
+      <!-- Left edge: menu button (no edge swipes; Android uses those for back/home) -->
+      <nav id="edge">
+        <button id="menuBtn" class="edge-btn" aria-label="Menu" title="Menu">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="edge-brand" aria-hidden="true">POCKET&nbsp;JAM&nbsp;STATION</div>
+        <button id="fullscreenBtn" class="edge-btn small" aria-label="Full screen" title="Full screen">⛶</button>
+      </nav>
+
+      <header id="topbar">
+        <button id="layoutBtn" class="layout-btn" aria-haspopup="true" aria-label="Pad layout">
+          <span class="mini-map" data-layout="4"></span>
+          <span class="layout-num">4</span>
+        </button>
+        <div id="projectName" class="project-name">UNTITLED JAM</div>
+        <div class="top-readouts">
+          <div class="readout"><label>BPM</label><span id="topBpm">120.0</span></div>
+          <div class="readout looper-readout" id="topLooper"><span class="lamp"></span><span id="topLooperText">LOOPER EMPTY</span></div>
+        </div>
+      </header>
+
+      <main id="padGrid" data-layout="4"></main>
+
+      <!-- Grab tab just above the bottom edge for the master panel -->
+      <div id="grabTab" role="button" aria-label="Master panel" tabindex="0">
+        <span class="grip"></span><span class="grab-label">MASTER</span><span class="grip"></span>
+      </div>
+
+      <section id="masterPanel" class="rack" aria-hidden="true">
+        <div class="master-handle" id="masterHandle"><span class="grip"></span></div>
+        <div class="master-row">
+          <div class="master-block vu-block">
+            <canvas id="vuMeter" class="vu"></canvas>
+          </div>
+          <div class="master-block transport">
+            <div class="transport-buttons">
+              <button id="recBtn" class="hw-btn rec"><span class="lamp"></span>REC</button>
+              <button id="playBtn" class="hw-btn play"><span class="lamp"></span>PLAY</button>
+              <button id="odBtn" class="hw-btn overdub"><span class="lamp"></span>OVERDUB</button>
+            </div>
+            <div class="take-info">
+              <div class="take-bar"><i id="takeProgress"></i></div>
+              <div id="takeText" class="take-text">NO TAKE</div>
+            </div>
+            <div class="take-actions">
+              <button id="saveTakeBtn" class="mini-btn">SAVE WAV</button>
+              <button id="loadTakeBtn" class="mini-btn">LOAD TAKE</button>
+              <button id="clearTakeBtn" class="mini-btn">CLEAR</button>
+            </div>
+          </div>
+          <div class="master-block stop-block">
+            <button id="stopAllBtn" class="stop-all">STOP<br />ALL</button>
+          </div>
+          <div class="master-block knob-block" id="masterVolumeSlot"></div>
+          <div class="master-block bpm-block">
+            <label>PROJECT BPM</label>
+            <div class="bpm-row">
+              <button class="mini-btn" data-bpm="-1">−</button>
+              <input id="projectBpm" class="bpm-input" type="number" inputmode="decimal" min="30" max="300" step="0.1" value="120" />
+              <button class="mini-btn" data-bpm="1">+</button>
+            </div>
+            <button id="projectTapBtn" class="hw-btn tap">TAP</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left menu bar -->
+      <div id="menuScrim" class="scrim"></div>
+      <aside id="menuBar" class="rack" aria-hidden="true">
+        <div class="menu-tabs" role="tablist">
+          <button data-tab="project" class="active">PROJECT</button>
+          <button data-tab="samples">SAMPLES</button>
+          <button data-tab="audio">AUDIO</button>
+          <button data-tab="themes">THEMES</button>
+          <button data-tab="plugins">PLUGINS</button>
+          <button id="menuClose" class="menu-close" aria-label="Close menu">✕</button>
+        </div>
+        <div class="menu-body" id="menuBody"></div>
+      </aside>
+
+      <!-- Pad controls pop-up -->
+      <div id="sheetScrim" class="scrim"></div>
+      <section id="padSheet" class="sheet rack" aria-hidden="true"></section>
+
+      <!-- Layout picker -->
+      <div id="layoutPicker" class="layout-picker rack" hidden>
+        <button data-layout="3"><span class="mini-map" data-layout="3"></span><span>3</span></button>
+        <button data-layout="4"><span class="mini-map" data-layout="4"></span><span>4</span></button>
+        <button data-layout="6"><span class="mini-map" data-layout="6"></span><span>6</span></button>
+        <button data-layout="8"><span class="mini-map" data-layout="8"></span><span>8</span></button>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <div id="startOverlay" class="start-overlay">
+        <div class="start-card rack">
+          <div class="start-title">POCKET JAM STATION</div>
+          <button id="startBtn" class="hw-btn big">POWER ON</button>
+          <div class="start-sub" id="startSub">Tap to start audio · goes full screen</div>
+        </div>
+      </div>
+
+      <div id="rotateHint" class="rotate-hint">
+        <div class="rotate-phone"></div>
+        <div>TURN YOUR PHONE SIDEWAYS</div>
+      </div>
+    </div>
+
+    <input id="fileInput" type="file" hidden />
+    <input id="projectFileInput" type="file" accept=".pjs,application/octet-stream" hidden />
+    <input id="takeFileInput" type="file" accept="audio/*" hidden />
+    <input id="pluginFileInput" type="file" accept=".js,text/javascript" hidden />
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
