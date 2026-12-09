@@ -1,11 +1,15 @@
 # Pocket Jam Station
 
 A jamming station for an Android phone: load samples onto pads, play them live,
-and grow loops into ideas and ideas into songs. This is the **web prototype
-(PWA)** from step 2 of the plan: it runs in Chrome on the Pixel and installs to
-the home screen. If latency feels too high when playing live (step 3), the
-audio engine is the part to move to native Android; the UI and project format
-can stay.
+and grow loops into ideas and ideas into songs.
+
+It comes in two forms that share one screen (the HTML/CSS/JS in this folder):
+
+- **Android app** (`android/`): the screen runs in a WebView and all sound comes
+  from a native C++ engine on Oboe/AAudio, Android's low-latency audio path.
+  This is the one to play live. See [Android app](#android-app) below.
+- **Web app (PWA)**: the same screen with a Web Audio engine, for Chrome on any
+  device. Handy for trying ideas and for working on the UI on a computer.
 
 Three rules hold everywhere:
 
@@ -37,7 +41,72 @@ Not yet: stems export (marked "later" in the plan).
 - **Pitch knob:** a level knob was added beside the five in the plan, since pads otherwise can't be balanced against each other.
 - **Plugins** sit on the pad bus, before the looper records, so a take isn't processed twice.
 
-## Run it
+## Android app
+
+### Install on the Pixel
+
+1. Get `app-debug.apk`: build it (below), or download it from the latest run
+   under the repository's **Actions** tab ("PocketJamStation-apk").
+2. Copy it to the phone (or download it there) and open it. Android asks to
+   allow installing from that app the first time; allow it, then **Install**.
+3. Open **Jam Station**. It starts full screen in landscape; there is no
+   POWER ON step.
+
+Every build is signed with the same key (`android/app/pjs-debug.keystore`, a
+non-secret debug key kept in the repo on purpose), so new versions install over
+old ones and your saved projects stay. Don't use that key for a Play Store release.
+
+### How it's put together
+
+```
+android/app/src/main/cpp/Engine.cpp   the audio engine: pads, repitch, glide, pitch shifter,
+                                      filter, delay, envelopes, looper + overdub, plugins, metering
+android/app/src/main/cpp/jni.cpp      JNI glue
+android/app/src/main/java/.../        MainActivity (WebView, file picker, save dialog, back button),
+                                      JsBridge (window.PJSNative), NativeAudio (JNI)
+js/audio/native-engine.js             makes the native engine look like the Web Audio one to the UI
+```
+
+- The audio thread never allocates or locks; the UI sends it commands through a
+  lock-free queue, and memory it lets go of is freed back on the UI thread.
+- The stream asks for AAudio low-latency **exclusive** mode at the phone's
+  native rate, with a buffer of 2 bursts (Menu → AUDIO → Audio buffer: LOWEST = 2,
+  BALANCED = 4, SAFE = 8 bursts; changes apply instantly). Menu → AUDIO shows the
+  measured output latency, and the overdub compensation uses it.
+- Samples are decoded once by the WebView (for the waveform) and the PCM is handed
+  to the engine. Files at other sample rates play at the right pitch.
+- Built-in plugins (Tape Sat, Lo-Fi) are ported to C++. Plugins loaded from .js
+  files are Web Audio code, so they run only in the browser version.
+- Saving a WAV or a project file opens Android's "save to" screen.
+- Back closes the open panel; press it twice to leave the app.
+- Audio stops when the app goes to the background and resumes when it comes back.
+
+### Build it
+
+Needs JDK 17, the Android SDK with NDK 27.2.12479018 and CMake 3.22.1
+(Android Studio installs these), then:
+
+```sh
+cd android
+./gradlew assembleDebug    # -> app/build/outputs/apk/debug/app-debug.apk
+```
+
+The web files are copied into the APK on every build, so edit them in the
+repo root, not under `android/`.
+
+### Tests
+
+```sh
+npm test                    # tempo maths, WAV and project files
+android/hosttest/run.sh     # the real C++ engine, built for this computer with a
+                            # stand-in Oboe header, rendering audio and checking it
+                            # (pitch, repitch, glide, loops, release, filter, delay,
+                            # looper, overdub, WAV export, plugins), under ASan/UBSan
+```
+
+## Web app
+
+### Run it
 
 No build step; it's plain HTML, CSS and JavaScript modules.
 
@@ -48,7 +117,7 @@ npm test         # unit tests for tempo maths, WAV and project files
 
 On a computer, keys 1–8 play pads and Space is Stop All.
 
-## Getting it onto the Pixel
+### Getting the web app onto a phone
 
 The audio engine needs a secure page (HTTPS or `localhost`), so a plain
 `http://192.168…` address from your computer won't work on the phone. Any of these do:
@@ -62,11 +131,11 @@ The audio engine needs a secure page (HTTPS or `localhost`), so a plain
 
 Then press **POWER ON**, tap a ghost pad, and pick a sample.
 
-### Latency check (step 3 of the plan)
+### Latency
 
 Menu → AUDIO shows the latency the phone reports. Keep the audio buffer on
-LOWEST for live playing; if it crackles, try BALANCED. If tapping still feels
-late, that's the signal to move the audio engine to native Android (Oboe/AAudio).
+LOWEST for live playing; if it crackles, try BALANCED. The Android app is the
+low-latency version.
 
 Check the exact Pixel model: Settings → About phone.
 
@@ -75,7 +144,8 @@ Check the exact Pixel model: Settings → About phone.
 ```
 index.html, css/style.css     the screen and the Black 76 / PS1 look
 js/main.js                    app controller: wiring, loading, projects
-js/audio/engine.js            pad channels: voices, repitch, glide, envelope, filter, delay
+js/audio/native-engine.js     adapter for the Android app's native engine
+js/audio/engine.js            Web Audio engine: pad channels: voices, repitch, glide, envelope, filter, delay
 js/audio/worklets.js          pitch shifter and recorder (AudioWorklet)
 js/audio/looper.js            master looper: record, play, overdub
 js/tempo.js                   tempo maths (repitch rates, bars, BPM guess, tap tempo)

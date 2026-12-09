@@ -124,14 +124,9 @@ export class PadGrid {
       const ch = engine.channels[i];
       const bar = this.els[i]?.querySelector('.pad-progress i');
       if (!bar) continue;
-      const pos = ch?.position();
-      if (pos == null || !ch.voice) {
-        if (bar.style.width !== '0%') bar.style.width = '0%';
-        continue;
-      }
-      const v = ch.voice;
-      const n = (pos - v.start) / Math.max(0.001, v.end - v.start);
-      bar.style.width = `${Math.max(0, Math.min(1, n)) * 100}%`;
+      const n = ch?.progress();
+      const w = n == null ? '0%' : `${n * 100}%`;
+      if (bar.style.width !== w) bar.style.width = w;
     }
   }
 }

@@ -201,7 +201,7 @@ export class PadControls {
       this.app.padChanged(i);
     }
     if (retrigger) {
-      if (ch?.voice?.loop) ch.updateLoopPoints();
+      if (ch?.isLooping) ch.updateLoopPoints();
       else if (ch?.playing) ch.trigger();
     }
     this.wave.setRange(pad.start, pad.end);

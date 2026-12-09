@@ -217,7 +217,6 @@ export class Menu {
   render_audio() {
     const app = this.app;
     const s = app.settings;
-    const ctx = app.engine.ctx;
     const seg = (key, options) =>
       `<div class="seg" data-key="${key}">${options
         .map(([v, label]) => `<button data-v="${v}" class="${String(s[key]) === String(v) ? 'active' : ''}">${label}</button>`)
@@ -248,8 +247,8 @@ export class Menu {
         ['balanced', 'BALANCED'],
         ['playback', 'SAFE'],
       ])}</div>
-      <p class="note">Lowest is best for playing live; if the sound crackles on an older phone, try Balanced. Changing this restarts the app's audio.</p>
-      <div class="menu-row"><label>Reported output latency</label><span class="readout">${app.engine.latencyMs() ?? '—'} MS</span><span class="readout">${ctx ? ctx.sampleRate : '—'} HZ</span></div>
+      <p class="note">Lowest is best for playing live; if the sound crackles on an older phone, try Balanced.${app.engine.native ? '' : " Changing this restarts the app's audio."}</p>
+      <div class="menu-row"><label>Audio engine</label><span class="note" style="flex:2" data-lat>${app.engine.latencyText()}</span></div>
       <div class="menu-row"><label>Overdub timing compensation</label>
         <button class="switch ${s.overdubCompAuto ? 'on' : ''}" data-comp-auto>${s.overdubCompAuto ? 'AUTO' : 'MANUAL'}</button>
         <input class="menu-input" data-comp-ms type="number" inputmode="numeric" style="width:80px" value="${s.overdubCompMs}" ${s.overdubCompAuto ? 'disabled' : ''} /> <span class="note">MS</span>
@@ -307,7 +306,7 @@ export class Menu {
       <h3>AVAILABLE</h3>
       <div class="list" data-available></div>
       <div class="menu-row"><button class="mini-btn" data-load>LOAD PLUGIN FILE (.JS)</button></div>
-      <p class="note">Plugins are modules in the app's own format ("pjs-plugin/1", see PLUGINS.md), added later by us or by anyone who follows it. Phones can't run desktop VSTs and Android has no shared plugin standard. Only load plugin files you trust: a plugin is code that runs inside the app.</p>`;
+      <p class="note">Plugins are modules in the app's own format ("pjs-plugin/1", see PLUGINS.md), added later by us or by anyone who follows it. Phones can't run desktop VSTs and Android has no shared plugin standard. Only load plugin files you trust: a plugin is code that runs inside the app.${app.engine.native ? ' In the Android app the built-in plugins run in the native engine; plugins loaded from files are Web Audio code and run only in the browser version.' : ''}</p>`;
 
     const chain = this.body.querySelector('[data-chain]');
     if (!pm.chain.length) chain.innerHTML = '<div class="note">No plugins in the chain. Add one below.</div>';
@@ -347,8 +346,9 @@ export class Menu {
       const row = document.createElement('div');
       row.className = 'list-item';
       row.innerHTML = `<div class="grow">${escapeHtml(def.name)}<div class="sub">${builtin ? 'BUILT IN' : 'USER'} · ${escapeHtml(def.author || '')} ${escapeHtml(def.version || '')}</div></div>
-        <button class="mini-btn" data-add>ADD</button>${builtin ? '' : '<button class="mini-btn danger" data-rm>✕</button>'}`;
-      row.querySelector('[data-add]').onclick = () => {
+        ${!builtin && app.engine.native ? '<span class="sub">BROWSER ONLY</span>' : '<button class="mini-btn" data-add>ADD</button>'}${builtin ? '' : '<button class="mini-btn danger" data-rm>✕</button>'}`;
+      const add = row.querySelector('[data-add]');
+      if (add) add.onclick = () => {
         pm.addToChain(id);
         this.refresh();
       };

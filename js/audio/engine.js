@@ -13,6 +13,7 @@ const workletUrl = new URL('./worklets.js', import.meta.url);
 export class AudioEngine {
   constructor(settings) {
     this.settings = settings;
+    this.native = false;
     this.ctx = null;
     this.channels = [];
     this.projectBpm = 120;
@@ -63,6 +64,30 @@ export class AudioEngine {
 
   async resume() {
     if (this.ctx && this.ctx.state !== 'running') await this.ctx.resume();
+  }
+
+  get sampleRate() {
+    return this.ctx ? this.ctx.sampleRate : 48000;
+  }
+
+  /** Master output level for the VU meter: { rms, peak } as linear amplitudes. */
+  levels() {
+    if (!this.levelBuf) this.levelBuf = new Float32Array(this.analyser.fftSize);
+    const d = this.levelBuf;
+    this.analyser.getFloatTimeDomainData(d);
+    let sum = 0;
+    let peak = 0;
+    for (let i = 0; i < d.length; i++) {
+      sum += d[i] * d[i];
+      const a = Math.abs(d[i]);
+      if (a > peak) peak = a;
+    }
+    return { rms: Math.sqrt(sum / d.length), peak };
+  }
+
+  /** One line for the Audio menu. */
+  latencyText() {
+    return `WEB AUDIO · ${this.latencyMs() ?? '—'} MS OUTPUT · ${this.sampleRate} HZ`;
   }
 
   /** Reported output latency in ms (what the phone adds between the app and the speaker). */
@@ -158,6 +183,37 @@ export class PadChannel {
   setBuffer(buffer) {
     this.stop(0.01);
     this.buffer = buffer;
+  }
+
+  get isLooping() {
+    return !!this.voice?.loop;
+  }
+
+  /** Play position as 0..1 of the start-end selection, or null when silent. */
+  progress() {
+    const v = this.voice;
+    const pos = this.position();
+    if (!v || pos == null) return null;
+    return Math.max(0, Math.min(1, (pos - v.start) / Math.max(0.001, v.end - v.start)));
+  }
+
+  /** The loop toggle was flipped while this pad may be playing. */
+  setLoopLive(loop) {
+    const v = this.voice;
+    if (!v) return;
+    if (loop) {
+      // One-shot -> loop: carry on from where it is, now looping.
+      this.trigger({ offset: this.position() ?? this.pad.start });
+    } else {
+      // Loop -> one-shot: let it play out to the end handle, then stop.
+      v.src.loop = false;
+      v.loop = false;
+      const pos = this.position() ?? v.start;
+      const rate = v.src.playbackRate.value || 1;
+      try {
+        v.src.stop(this.ctx.currentTime + Math.max(0, (v.end - pos) / rate));
+      } catch {}
+    }
   }
 
   get settings() {

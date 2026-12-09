@@ -5,9 +5,9 @@ const MIN_VU = -20;
 const MAX_VU = 3;
 const ALIGN_DBFS = -18;
 
-export function createVuMeter(canvas, analyser) {
+/** getLevel() returns the master output as { rms, peak } linear amplitudes. */
+export function createVuMeter(canvas, getLevel) {
   const ctx = canvas.getContext('2d');
-  const data = new Float32Array(analyser.fftSize);
   let needle = MIN_VU;
   let peakHold = 0;
   let last = performance.now();
@@ -31,16 +31,7 @@ export function createVuMeter(canvas, analyser) {
     const dt = (now - last) / 1000;
     last = now;
 
-    analyser.getFloatTimeDomainData(data);
-    let sum = 0;
-    let peak = 0;
-    for (let i = 0; i < data.length; i++) {
-      const s = data[i];
-      sum += s * s;
-      const a = Math.abs(s);
-      if (a > peak) peak = a;
-    }
-    const rms = Math.sqrt(sum / data.length);
+    const { rms, peak } = getLevel();
     const dbfs = rms > 1e-6 ? 20 * Math.log10(rms) : -120;
     const vu = dbfs - ALIGN_DBFS;
     const k = 1 - Math.exp(-dt / 0.065); // ~300 ms to settle

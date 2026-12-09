@@ -47,7 +47,14 @@ export class PluginManager {
     try {
       saved = JSON.parse(localStorage.getItem(CHAIN_KEY) || '[]');
     } catch {}
-    for (const s of saved) if (this.available.has(s.id)) this.addToChain(s.id, s, false);
+    for (const s of saved) {
+      if (!this.available.has(s.id)) continue;
+      try {
+        this.addToChain(s.id, s, false);
+      } catch (err) {
+        console.warn('Plugin skipped', s.id, err.message);
+      }
+    }
     this.rebuild();
   }
 
@@ -68,8 +75,14 @@ export class PluginManager {
   }
 
   addToChain(id, saved = {}, rebuild = true) {
-    const { def } = this.available.get(id);
-    const instance = def.create(this.engine.ctx);
+    const { def, builtin } = this.available.get(id);
+    let instance;
+    if (this.engine.native) {
+      if (!builtin) throw new Error('Plugins loaded from files run only in the browser version');
+      instance = this.engine.createNativePlugin(def);
+    } else {
+      instance = def.create(this.engine.ctx);
+    }
     const values = {};
     for (const p of def.params || []) {
       values[p.id] = saved.values?.[p.id] ?? p.default;
@@ -104,7 +117,7 @@ export class PluginManager {
     // Disconnect every instance output, then re-splice the enabled ones.
     for (const c of this.chain) {
       try {
-        c.instance.output.disconnect();
+        c.instance.output?.disconnect();
       } catch {}
     }
     this.engine.setInsertChain(this.chain.filter((c) => c.enabled).map((c) => c.instance));

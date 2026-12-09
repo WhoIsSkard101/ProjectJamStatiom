@@ -3,6 +3,7 @@
 
 import { AudioEngine } from './audio/engine.js';
 import { Looper } from './audio/looper.js';
+import { NativeEngine, NativeLooper, nativeSave } from './audio/native-engine.js';
 import { PluginManager } from './plugins.js';
 import { storage, sampleIdFor, AUTOSAVE_KEY } from './storage.js';
 import { packProject, unpackProject } from './projectfile.js';
@@ -15,6 +16,8 @@ import { Menu } from './ui/menu.js';
 
 const AUDIO_ACCEPT = 'audio/*,.wav,.mp3,.aac,.m4a,.flac,.ogg,.oga,.opus';
 const $ = (id) => document.getElementById(id);
+// Inside the Android app the C++ engine is exposed as window.PJSNative.
+const NATIVE = typeof window.PJSNative === 'object' && window.PJSNative !== null;
 
 class App {
   constructor() {
@@ -28,12 +31,16 @@ class App {
   }
 
   async start() {
-    this.engine = new AudioEngine(this.settings);
+    this.engine = NATIVE ? new NativeEngine(this.settings, window.PJSNative) : new AudioEngine(this.settings);
     await this.engine.init();
+    if (NATIVE) {
+      document.body.classList.add('native');
+      $('startOverlay').classList.add('hidden'); // no audio unlock needed; the app is already full screen
+    }
     this.engine.onPadState = (i) => this.grid?.setPlaying(i, !!this.engine.channels[i]?.playing);
     for (let i = 0; i < PAD_COUNT; i++) this.engine.channel(i).setPad(this.project.pads[i]);
 
-    this.looper = new Looper(this.engine);
+    this.looper = this.engine.native ? new NativeLooper(this.engine) : new Looper(this.engine);
     this.looper.onChange = () => {
       this.master.updateLooper();
       this.updateTopLooper();
@@ -94,6 +101,7 @@ class App {
 
   loop() {
     const frame = () => {
+      this.engine.poll?.();
       this.grid.tick();
       this.controls.tick();
       this.master.tick();
@@ -290,7 +298,7 @@ class App {
     pad.bpm = guessBpm(buf.duration);
     const ch = this.engine.channel(i);
     ch.setPad(pad);
-    ch.setBuffer(buf);
+    ch.setBuffer(buf, id);
     ch.onPadBpmChange();
     this.padChanged(i);
     if (this.controls.index === i) this.controls.build();
@@ -312,22 +320,7 @@ class App {
     const ch = this.engine.channels[i];
     pad.loop = !pad.loop;
     if (!pad.loop) pad.loopBars = null;
-    if (ch?.voice) {
-      const v = ch.voice;
-      if (pad.loop) {
-        // One-shot -> loop: carry on from where it is, now looping.
-        ch.trigger({ offset: ch.position() ?? pad.start });
-      } else {
-        // Loop -> one-shot: let it play out to the end handle, then stop.
-        v.src.loop = false;
-        v.loop = false;
-        const pos = ch.position() ?? v.start;
-        const rate = v.src.playbackRate.value || 1;
-        try {
-          v.src.stop(ch.ctx.currentTime + Math.max(0, (v.end - pos) / rate));
-        } catch {}
-      }
-    }
+    ch?.setLoopLive(pad.loop);
     this.padChanged(i);
     this.controls.refresh();
   }
@@ -373,7 +366,9 @@ class App {
       this.engine.channels.forEach((ch) => ch?.applyKnobs());
       this.controls.refresh();
     }
-    if ('latencyHint' in patch && patch.latencyHint !== before.latencyHint) {
+    if ('latencyHint' in patch && patch.latencyHint !== before.latencyHint && this.engine.native) {
+      this.engine.setLatencyHint(patch.latencyHint);
+    } else if ('latencyHint' in patch && patch.latencyHint !== before.latencyHint) {
       this.toast('RESTARTING AUDIO…');
       this.flushAutosave().then(() => location.reload());
     }
@@ -423,7 +418,7 @@ class App {
         ch.setBuffer(null);
         if (!pad.sampleId) return;
         try {
-          ch.setBuffer(await this.getBuffer(pad.sampleId));
+          ch.setBuffer(await this.getBuffer(pad.sampleId), pad.sampleId);
           ch.onTempoModeChange();
         } catch {
           missing.push(pad.name || `pad ${i + 1}`);
@@ -492,6 +487,10 @@ class App {
   // ---- Utilities -----------------------------------------------------------
 
   download(blob, name) {
+    if (this.engine.native) {
+      nativeSave(window.PJSNative, blob, name);
+      return;
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -521,12 +520,28 @@ function prettyName(fileName) {
 
 const app = new App();
 window.pjs = app; // handy for debugging from the console
+
+// Android back button: close the top-most panel. Returns false when there's nothing to close.
+window.pjsBack = () => {
+  const picker = $('layoutPicker');
+  if (!picker.hidden) return (picker.hidden = true);
+  if (app.controls?.isOpen) return app.controls.close(), true;
+  if (app.menu?.isOpen) return app.menu.close(), true;
+  if (app.master?.isOpen) return app.master.toggle(false), true;
+  return false;
+};
+
+// Events from the Android app (file saved, etc.).
+window.pjsNativeEvent = ({ type, detail }) => {
+  if (type === 'saved') app.toast(`SAVED ${detail}`);
+  else if (type === 'saveFailed') app.toast(`COULD NOT SAVE ${detail}`);
+};
 app.start().catch((err) => {
   console.error(err);
   const sub = document.getElementById('startSub');
   if (sub) sub.textContent = `Audio could not start: ${err.message}`;
 });
 
-if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
+if (!NATIVE && 'serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Service worker not registered', err));
 }

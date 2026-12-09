@@ -75,7 +75,7 @@ export class MasterPanel {
       if (bpm) this.app.setProjectBpm(bpm);
     };
 
-    this.vu = createVuMeter($('vuMeter'), app.engine.analyser);
+    this.vu = createVuMeter($('vuMeter'), () => app.engine.levels());
   }
 
   bindDrag(el, fromTab) {
@@ -148,13 +148,17 @@ export class MasterPanel {
   }
 
   saveTake() {
+    const name = `${this.app.project.name.replace(/[^\w-]+/g, '_')}_master_${stamp()}.wav`;
+    if (this.app.engine.native) {
+      if (!this.app.engine.exportTakeWav(name)) this.app.toast('NOTHING RECORDED YET');
+      return;
+    }
     const ch = this.app.looper.takeChannels();
     if (!ch) {
       this.app.toast('NOTHING RECORDED YET');
       return;
     }
-    const wav = encodeWav(ch, this.app.engine.ctx.sampleRate);
-    const name = `${this.app.project.name.replace(/[^\w-]+/g, '_')}_master_${stamp()}.wav`;
+    const wav = encodeWav(ch, this.app.engine.sampleRate);
     this.app.download(new Blob([wav], { type: 'audio/wav' }), name);
     this.app.toast(`SAVED ${name}`);
   }

@@ -1262,3 +1262,8 @@ select {
     --knob-size: 48px;
   }
 }
+
+/* Inside the Android app: the system handles full screen */
+body.native #fullscreenBtn {
+  display: none;
+}

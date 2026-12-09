@@ -1,5 +1,5 @@
 // Offline cache for Pocket Jam Station. Bump VERSION when files change.
-const VERSION = 'pjs-v1';
+const VERSION = 'pjs-v2';
 const FILES = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const FILES = [
   './js/audio/engine.js',
   './js/audio/looper.js',
   './js/audio/worklets.js',
+  './js/audio/native-engine.js',
   './js/ui/pads.js',
   './js/ui/pad-controls.js',
   './js/ui/master-panel.js',
