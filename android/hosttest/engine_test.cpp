@@ -309,6 +309,23 @@ int main() {
     a = render(e, 0.3);
     CHECK(std::fabs(freqOf(a) - 440) < 10, "44.1 kHz sample plays at 440 Hz on a 48 kHz engine (%.0f)", freqOf(a));
 
+    // Stereo is kept: a hard-left sample stays on the left, through pitch, filter and delay.
+    e.stopAll();
+    render(e, 3.0);
+    e.loadSample("left", sine(440, 1.0), std::vector<float>(SR, 0.f), SR);
+    e.setPadSample(3, "left");
+    e.setPadRange(3, 0, 1.0, true);
+    e.setPadKnobs(3, 0.002f, 0.05f, 1.5f, -0.3f, 0.5f, 1.f, 1.f);
+    e.trigger(3, -1, false);
+    a = render(e, 0.5);
+    {
+        double l = 0, r = 0;
+        for (size_t i = 0; i < a.size(); i += 2) { l += a[i] * a[i]; r += a[i + 1] * a[i + 1]; }
+        CHECK(l > 1.0 && r < 1e-9, "hard-left sample stays left (L %.1f, R %.2g)", l, r);
+    }
+    e.stopAll();
+    render(e, 3.0);
+
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }
